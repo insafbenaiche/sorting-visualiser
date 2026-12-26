@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sorting visualiser</title>
+<style>
+:root{--bg:#f3f6fa;--ink:#17233c;--bar:#5b78a8;--look:#f2a900;--done:#1f9d74}
+@media (prefers-color-scheme:dark){:root{--bg:#141b2b;--ink:#e6ecf7;--bar:#7590bd}}
+body{margin:0 auto;max-width:800px;padding:20px;background:var(--bg);color:var(--ink);font-family:system-ui,sans-serif}
+#bars{display:flex;align-items:flex-end;gap:2px;height:300px;border-bottom:3px solid var(--ink)}
+#bars div{flex:1;background:var(--bar)}
+#bars .look{background:var(--look)}
+#bars .done{background:var(--done)}
+.controls{display:flex;flex-wrap:wrap;gap:12px;margin:16px 0;align-items:center}
+button,select{font:inherit;padding:8px 14px}
+</style>
+</head>
+<body>
+<h1>Sorting visualiser</h1>
+<p>Watch how different algorithms put numbers in order.</p>
+<div id="bars"></div>
+<div class="controls">
+  <label>Algorithm
+    <select id="algo">
+      <option value="bubble">Bubble sort</option>
+      <option value="selection">Selection sort</option>
+      <option value="insertion">Insertion sort</option>
+    </select>
+  </label>
+  <button id="new">New numbers</button>
+  <button id="start">Sort</button>
+  <label>Speed <input id="speed" type="range" min="1" max="100" value="60"></label>
+</div>
+<p id="info" aria-live="polite"></p>
+<p id="about"></p>
+
+<script>
+const $ = id => document.getElementById(id);
+let data = [], comparisons = 0, writes = 0;
+
+const about = {
+  bubble: "Compares neighbours and swaps them, so the largest value moves to the end each pass. Time: O(n²).",
+  selection: "Finds the smallest remaining value and puts it next in line. Time: O(n²).",
+  insertion: "Takes one value at a time and slides it left into its place. Time: O(n²), but fast if nearly sorted."
+};
+
+function draw(look = [], done = false) {
+  $("bars").innerHTML = data.map((v, i) =>
+    `<div class="${done ? "done" : look.includes(i) ? "look" : ""}" style="height:${v}%"></div>`).join("");
+  $("info").textContent = `Comparisons: ${comparisons}   Moves: ${writes}`;
+}
+
+function pause(look) {
+  draw(look);
+  return new Promise(r => setTimeout(r, 205 - $("speed").value * 2));
+}
+
+async function greater(i, j) {
+  comparisons++;
+  await pause([i, j]);
+  return data[i] > data[j];
+}
+
+function swap(i, j) {
+  [data[i], data[j]] = [data[j], data[i]];
+  writes++;
+}
+
+const sorts = {
+  async bubble() {
+    for (let end = data.length - 1; end > 0; end--)
+      for (let i = 0; i < end; i++)
+        if (await greater(i, i + 1)) swap(i, i + 1);
+  },
+  async selection() {
+    for (let i = 0; i < data.length - 1; i++) {
+      let min = i;
+      for (let j = i + 1; j < data.length; j++)
+        if (await greater(min, j)) min = j;
+      if (min !== i) swap(i, min);
+    }
+  },
+  async insertion() {
+    for (let i = 1; i < data.length; i++)
+      for (let j = i; j > 0 && await greater(j - 1, j); j--)
+        swap(j - 1, j);
+  }
+};
+
+function busy(on) {
+  for (const id of ["new", "start", "algo"]) $(id).disabled = on;
+}
+
+function reset() {
+  data = Array.from({length: 30}, () => 5 + Math.floor(Math.random() * 96));
+  comparisons = writes = 0;
+  draw();
+}
+
+$("new").onclick = reset;
+$("algo").onchange = () => $("about").textContent = about[$("algo").value];
+$("start").onclick = async () => {
+  busy(true);
+  comparisons = writes = 0;
+  await sorts[$("algo").value]();
+  draw([], true);
+  busy(false);
+};
+
+reset();
+$("algo").onchange();
+</script>
+</body>
+</html>
